@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import json
 import os
 import smtplib
 import ssl
 from email.message import EmailMessage
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 
 class EmailConfigurationError(RuntimeError):
@@ -12,10 +15,51 @@ class EmailConfigurationError(RuntimeError):
 
 
 def send_verification_email(*, email: str, token: str) -> None:
+    app_url = os.getenv("PUBLIC_APP_URL", "http://localhost:8501").strip().rstrip("/")
+    verification_url = f"{app_url}/?{urlencode({'verify': token})}"
+    text = (
+        "Verify your Bulk Messages account by opening this link:\n\n"
+        f"{verification_url}\n\n"
+        "This link expires in 24 hours. If you did not create this account, you can ignore this email."
+    )
+
+    resend_api_key = os.getenv("RESEND_API_KEY", "").strip()
+    if resend_api_key:
+        sender = os.getenv("RESEND_FROM_EMAIL", "").strip()
+        if not sender:
+            raise EmailConfigurationError(
+                "RESEND_FROM_EMAIL must be configured when RESEND_API_KEY is set."
+            )
+        request = Request(
+            "https://api.resend.com/emails",
+            data=json.dumps(
+                {
+                    "from": sender,
+                    "to": [email],
+                    "subject": "Verify your Bulk Messages account",
+                    "text": text,
+                }
+            ).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {resend_api_key}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=20) as response:
+                if not 200 <= response.status < 300:
+                    raise RuntimeError("The email provider rejected the verification email.")
+        except (HTTPError, URLError, OSError, TimeoutError) as exc:
+            raise RuntimeError("Could not send the verification email through Resend.") from exc
+        return
+
     host = os.getenv("SMTP_HOST", "").strip()
     sender = os.getenv("SMTP_FROM_EMAIL", "").strip()
     if not host or not sender:
-        raise EmailConfigurationError("SMTP_HOST and SMTP_FROM_EMAIL must be configured.")
+        raise EmailConfigurationError(
+            "Configure RESEND_API_KEY and RESEND_FROM_EMAIL, or SMTP_HOST and SMTP_FROM_EMAIL."
+        )
 
     try:
         port = int(os.getenv("SMTP_PORT", "587"))
@@ -27,17 +71,11 @@ def send_verification_email(*, email: str, token: str) -> None:
     if bool(username) != bool(password):
         raise EmailConfigurationError("Set both SMTP_USERNAME and SMTP_PASSWORD, or leave both blank.")
 
-    app_url = os.getenv("PUBLIC_APP_URL", "http://localhost:8501").strip().rstrip("/")
-    verification_url = f"{app_url}/?{urlencode({'verify': token})}"
     message = EmailMessage()
     message["Subject"] = "Verify your Relay account"
     message["From"] = sender
     message["To"] = email
-    message.set_content(
-        "Verify your Relay account by opening this link:\n\n"
-        f"{verification_url}\n\n"
-        "This link expires in 24 hours. If you did not create this account, you can ignore this email."
-    )
+    message.set_content(text)
 
     context = ssl.create_default_context()
     try:

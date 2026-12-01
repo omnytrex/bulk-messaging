@@ -234,12 +234,6 @@ if verification_token:
                 else:
                     show_api_error(verification_response)
 
-with st.sidebar:
-    if st.session_state.backend_token:
-        if st.button("Sign out", icon=":material/logout:"):
-            st.session_state.backend_token = ""
-            st.rerun()
-
 if not st.session_state.backend_token:
     sign_in_tab, create_account_tab = st.tabs(["Sign in", "Create account"])
 
@@ -331,9 +325,6 @@ if not profile_response.ok:
     show_api_error(profile_response)
     st.stop()
 
-with st.sidebar:
-    st.success(f"Signed in as {profile_response.json()['email']}")
-
 try:
     contacts_response = backend_request("GET", "/contacts", token=token)
 except requests.RequestException as exc:
@@ -346,7 +337,7 @@ saved_contacts: list[dict[str, Any]] = contacts_response.json()
 with st.container(horizontal=True):
     st.metric("Saved contacts", f"{len(saved_contacts):,}", border=True)
 
-audience_tab, compose_tab = st.tabs(["Audience", "Message"])
+chat_tab, audience_tab = st.tabs(["Chat", "Audience"])
 
 with audience_tab:
     st.subheader("Manage audience")
@@ -591,8 +582,8 @@ with audience_tab:
         )
         st.info("No contacts saved yet. Import a CSV or choose contacts from a supported device.")
 
-with compose_tab:
-    st.subheader("Prepare a message")
+with chat_tab:
+    st.subheader("Chat")
     st.info(
         "This app prepares one message at a time and opens WhatsApp or your phone's SMS app. "
         "Review it there and tap **Send** yourself. The app does not send messages in the "
@@ -668,3 +659,9 @@ with compose_tab:
                 )
             else:
                 st.caption("Enter a message to open it in your selected phone app.")
+
+with st.sidebar.container(height="stretch", vertical_alignment="bottom"):
+    st.success(f"Signed in as {profile_response.json()['email']}")
+    if st.button("Sign out", icon=":material/logout:"):
+        st.session_state.backend_token = ""
+        st.rerun()
