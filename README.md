@@ -36,11 +36,12 @@ The Docker Compose setup uses SQLite and does not require Supabase or another da
 
 - `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` for dashboard sign-in (password must be at least 12 characters).
 - `JWT_SECRET_KEY` to a random value of at least 32 characters.
-- For hosted verification email, set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` to a sender address on a domain verified with Resend. The API uses Resend over HTTPS whenever `RESEND_API_KEY` is set.
-- For local SMTP, use `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_FROM_EMAIL`. If your SMTP provider uses implicit TLS on port 465, set `SMTP_USE_SSL=true`; otherwise use STARTTLS (usually port 587). SMTP is a fallback when `RESEND_API_KEY` is blank.
+- For hosted email without your own domain, verify a single sender email in SendGrid and set `SENDGRID_API_KEY` and `SENDGRID_FROM_EMAIL`. The sender can be formatted as `Bulk Messages <you@gmail.com>`. The API uses SendGrid over HTTPS when `SENDGRID_API_KEY` is set.
+- If SendGrid is not configured, hosted verification can use `RESEND_API_KEY` and `RESEND_FROM_EMAIL` with a domain verified in Resend.
+- For local SMTP, use `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_FROM_EMAIL`. If your SMTP provider uses implicit TLS on port 465, set `SMTP_USE_SSL=true`; otherwise use STARTTLS (usually port 587). SMTP is the fallback when neither email API key is set.
 - `PUBLIC_APP_URL` to the browser-accessible app URL. Keep `http://localhost:8501` for local testing; use the deployed HTTPS URL in production so verification links open the right site.
 
-For Render, create a Resend account, verify a sending domain, and create an API key. In the backend web service's **Environment** settings, add `RESEND_API_KEY`, `RESEND_FROM_EMAIL` (for example, `Bulk Messages <verify@your-verified-domain.example>`), and set `PUBLIC_APP_URL` to the UI service's HTTPS URL. Save and redeploy the backend. Do not use a local `.env` file or Gmail SMTP credentials as a substitute for Render service environment variables.
+For Render without a domain, create a SendGrid account, verify your Gmail address using **Settings → Sender Authentication → Single Sender Verification**, and create an API key with Mail Send access. In the backend web service's **Environment** settings, add `SENDGRID_API_KEY`, `SENDGRID_FROM_EMAIL` (the same verified address, such as `Bulk Messages <you@gmail.com>`), and set `PUBLIC_APP_URL` to the UI service's HTTPS URL. Save and redeploy the backend. Single-sender verification does not require DNS changes, though Gmail's sender policies can affect delivery. Do not use a local `.env` file as a substitute for Render service environment variables.
 
 For the current phone-assisted flow, `WA_ACCESS_TOKEN` and other Meta Cloud API credentials are not used. WhatsApp/SMS links open a draft in the user's phone app; the user reviews and sends it there. The app does not need Supabase for this setup.
 

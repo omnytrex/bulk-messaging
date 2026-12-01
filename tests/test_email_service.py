@@ -11,6 +11,7 @@ from backend.email_service import EmailConfigurationError, send_verification_ema
 
 
 def test_verification_email_uses_resend_api(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SENDGRID_API_KEY", raising=False)
     monkeypatch.setenv("RESEND_API_KEY", "test-api-key")
     monkeypatch.setenv("RESEND_FROM_EMAIL", "Bulk Messages <verify@example.com>")
     monkeypatch.setenv("PUBLIC_APP_URL", "https://bulk-messages.example.com")
@@ -78,3 +79,44 @@ def test_resend_provider_error_is_logged_without_exposing_api_key(
     assert "http_status=403" in caplog.text
     assert "domain is not verified" in caplog.text
     assert "test-api-key" not in caplog.text
+
+
+def test_verification_email_uses_sendgrid_single_sender_api(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SENDGRID_API_KEY", "test-sendgrid-key")
+    monkeypatch.setenv("SENDGRID_FROM_EMAIL", "Bulk Messages <owner@gmail.com>")
+    monkeypatch.setenv("PUBLIC_APP_URL", "https://bulk-messages.example.com")
+    response = MagicMock()
+    response.__enter__.return_value.status = 202
+
+    with patch("backend.email_service.urlopen", return_value=response) as urlopen:
+        send_verification_email(email="user@example.com", token="verification-token")
+
+    request = urlopen.call_args.args[0]
+    assert request.full_url == "https://api.sendgrid.com/v3/mail/send"
+    assert request.get_header("Authorization") == "Bearer test-sendgrid-key"
+    assert json.loads(request.data) == {
+        "personalizations": [{"to": [{"email": "user@example.com"}]}],
+        "from": {"email": "owner@gmail.com", "name": "Bulk Messages"},
+        "subject": "Verify your Bulk Messages account",
+        "content": [
+            {
+                "type": "text/plain",
+                "value": (
+                    "Verify your Bulk Messages account by opening this link:\n\n"
+                    "https://bulk-messages.example.com/?verify=verification-token\n\n"
+                    "This link expires in 24 hours. If you did not create this account, "
+                    "you can ignore this email."
+                ),
+            }
+        ],
+    }
+
+
+def test_sendgrid_requires_sender_email(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SENDGRID_API_KEY", "test-sendgrid-key")
+    monkeypatch.setenv("SENDGRID_FROM_EMAIL", "Bulk Messages")
+
+    with pytest.raises(EmailConfigurationError, match="SENDGRID_FROM_EMAIL"):
+        send_verification_email(email="user@example.com", token="verification-token")
