@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import smtplib
 import ssl
@@ -8,6 +9,8 @@ from email.message import EmailMessage
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+
+logger = logging.getLogger(__name__)
 
 
 class EmailConfigurationError(RuntimeError):
@@ -50,7 +53,25 @@ def send_verification_email(*, email: str, token: str) -> None:
             with urlopen(request, timeout=20) as response:
                 if not 200 <= response.status < 300:
                     raise RuntimeError("The email provider rejected the verification email.")
-        except (HTTPError, URLError, OSError, TimeoutError) as exc:
+        except HTTPError as exc:
+            try:
+                body = json.loads(exc.read().decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                body = {}
+            finally:
+                exc.close()
+            logger.error(
+                "Resend rejected verification email (http_status=%s, error_name=%s, message=%s)",
+                exc.code,
+                body.get("name", "unknown"),
+                body.get("message", "No provider message"),
+            )
+            raise RuntimeError("Could not send the verification email through Resend.") from exc
+        except (URLError, OSError, TimeoutError) as exc:
+            logger.error(
+                "Could not connect to Resend (exception_type=%s)",
+                type(exc).__name__,
+            )
             raise RuntimeError("Could not send the verification email through Resend.") from exc
         return
 
@@ -93,4 +114,9 @@ def send_verification_email(*, email: str, token: str) -> None:
                     server.login(username, password)
                 server.send_message(message)
     except (OSError, smtplib.SMTPException) as exc:
+        logger.error(
+            "SMTP verification email failed (exception_type=%s, smtp_code=%s)",
+            type(exc).__name__,
+            getattr(exc, "smtp_code", None),
+        )
         raise RuntimeError("Could not send the verification email. Check the SMTP configuration.") from exc

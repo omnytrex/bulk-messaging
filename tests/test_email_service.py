@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import json
+from io import BytesIO
 from unittest.mock import MagicMock, patch
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 import pytest
 
@@ -54,3 +55,26 @@ def test_resend_delivery_error_is_wrapped_without_exposing_credentials(
             send_verification_email(email="user@example.com", token="verification-token")
 
     assert "test-api-key" not in str(error.value)
+
+
+def test_resend_provider_error_is_logged_without_exposing_api_key(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setenv("RESEND_API_KEY", "test-api-key")
+    monkeypatch.setenv("RESEND_FROM_EMAIL", "verify@example.com")
+    response = HTTPError(
+        "https://api.resend.com/emails",
+        403,
+        "Forbidden",
+        {},
+        BytesIO(b'{"name":"validation_error","message":"domain is not verified"}'),
+    )
+
+    with patch("backend.email_service.urlopen", side_effect=response):
+        with pytest.raises(RuntimeError, match="through Resend"):
+            send_verification_email(email="user@example.com", token="verification-token")
+
+    assert "http_status=403" in caplog.text
+    assert "domain is not verified" in caplog.text
+    assert "test-api-key" not in caplog.text
