@@ -495,7 +495,7 @@ with audience_tab:
             candidates: list[dict[str, Any]] = []
             for entry in picker_result.picked:
                 if isinstance(entry, dict):
-                    phone = str(entry.get("phone", "")).strip()
+                    phone = normalize_phone_number(entry.get("phone", ""))
                     if PHONE_PATTERN.fullmatch(phone):
                         candidates.append(
                             {
@@ -565,7 +565,10 @@ with audience_tab:
                         else:
                             show_api_error(saved_response)
             else:
-                st.warning("No valid phone numbers were returned by the device picker.")
+                st.warning(
+                    "No valid phone numbers were returned by the device picker. "
+                    "Numbers must include a country code, such as +233200445593."
+                )
 
     if saved_contacts:
         st.divider()

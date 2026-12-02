@@ -251,6 +251,8 @@ def test_docx_contact_table_is_imported() -> None:
 def test_csv_phone_formats_are_normalized_before_save() -> None:
     assert normalize_phone_number("2.33E+11") == "2.33E+11"
     assert normalize_phone_number("+233200445593") == "+233200445593"
+    assert normalize_phone_number("+233 20 044 5593") == "+233200445593"
+    assert normalize_phone_number("+233 (20) 044-5593") == "+233200445593"
     assert normalize_phone_number("0044 207 946 0123") == "+442079460123"
     assert normalize_phone_number("+14155550123") == "+14155550123"
 
