@@ -108,6 +108,14 @@ def test_authenticated_device_contact_view_renders() -> None:
         assert any(button.label == "Sign out" for button in app.button)
         app.segmented_control[0].set_value("Device contacts").run()
     assert not app.exception
+    assert any(
+        widget.label == "Country for local-format phone numbers"
+        for widget in app.selectbox
+    )
+    assert any(
+        "click Save selected contacts" in element.value
+        for element in app.info
+    )
 
 
 def test_csv_contacts_are_saved_via_backend() -> None:

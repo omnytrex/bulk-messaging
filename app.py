@@ -194,6 +194,7 @@ _DEVICE_CONTACTS_PICKER = st.components.v2.component(
             const phones = Array.isArray(contact.tel) ? contact.tel : []
             return phones.map(phone => ({ name: names[0] ?? "", phone }))
           })
+          status.textContent = "Selection received. Review the contacts in the app, then click Save selected contacts."
           setTriggerValue("picked", entries)
         } catch (error) {
           if (error?.name === "AbortError") {
@@ -501,9 +502,28 @@ with audience_tab:
     else:
         st.info(
             "Only contacts you choose are shared with the app. WhatsApp and SMS consent "
-            "start unchecked; choosing a contact is not consent.",
+            "start unchecked; choosing a contact is not consent. After choosing contacts, "
+            "review them below and click Save selected contacts.",
             title="Review privacy and consent",
         )
+        device_regions = sorted(
+            region
+            for region in phonenumbers.SUPPORTED_REGIONS
+            if phonenumbers.country_code_for_region(region)
+        )
+        device_region_options = ["Choose country for local numbers", *device_regions]
+        device_region = st.selectbox(
+            "Country for local-format phone numbers",
+            device_region_options,
+            format_func=lambda region: (
+                region
+                if region == "Choose country for local numbers"
+                else f"{region} (+{phonenumbers.country_code_for_region(region)})"
+            ),
+            help="Applies only to numbers without + or 00. International numbers are kept unchanged.",
+            key="device_contacts_country_region",
+        )
+        device_region = None if device_region == "Choose country for local numbers" else device_region
         picker_result = device_contacts_picker(key="device_contacts_picker")
         if picker_result.picker_error:
             st.error(f"Could not open the device contacts picker: {picker_result.picker_error}")
@@ -511,7 +531,14 @@ with audience_tab:
             candidates: list[dict[str, Any]] = []
             for entry in picker_result.picked:
                 if isinstance(entry, dict):
-                    phone = normalize_phone_number(entry.get("phone", ""))
+                    raw_phone = str(entry.get("phone", "")).strip()
+                    international = raw_phone.startswith("+") or raw_phone.startswith("00")
+                    if not international and not device_region:
+                        continue
+                    phone = normalize_phone_number(
+                        raw_phone,
+                        region=None if international else device_region,
+                    )
                     if PHONE_PATTERN.fullmatch(phone):
                         candidates.append(
                             {
@@ -539,6 +566,7 @@ with audience_tab:
                 ]
             )
             if not candidate_frame.empty:
+                st.caption("Review the selected contacts and consent settings, then click Save selected contacts.")
                 edited_candidates = st.data_editor(
                     candidate_frame,
                     key=f"device_contact_editor_{st.session_state.device_contact_batch}",
@@ -582,8 +610,9 @@ with audience_tab:
                             show_api_error(saved_response)
             else:
                 st.warning(
-                    "No valid phone numbers were returned by the device picker. "
-                    "Numbers must include a country code, such as +233200445593."
+                    "No valid phone numbers were returned. For numbers beginning with 0, "
+                    "choose their country above and select the contacts again. "
+                    "International numbers should include + or 00."
                 )
 
     if saved_contacts:
