@@ -1,4 +1,3 @@
-from decimal import Decimal
 import re
 from typing import Any
 
@@ -9,7 +8,7 @@ def normalize_phone_number(value: Any) -> str:
         return ""
 
     if re.fullmatch(r"[+]?(?:\d+(?:\.\d*)?|\.\d+)[eE][+-]?\d+", phone):
-        phone = format(Decimal(phone), "f").split(".", 1)[0].lstrip("+")
+        return phone
 
     phone = re.sub(r"[\s().-]", "", phone)
     if phone.startswith("00"):

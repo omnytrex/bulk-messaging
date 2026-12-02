@@ -3,8 +3,6 @@ from __future__ import annotations
 import os
 import re
 from typing import Any
-
-from phone_utils import normalize_phone_number
 from urllib.parse import quote
 
 import pandas as pd
@@ -12,11 +10,11 @@ import requests
 import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
 
+from phone_utils import normalize_phone_number
+
 
 PHONE_PATTERN = re.compile(r"^\+[1-9]\d{7,14}$")
 REQUEST_TIMEOUT = (5, 30)
-
-
 
 def get_setting(name: str, default: str = "") -> str:
     try:
@@ -355,6 +353,7 @@ with audience_tab:
     if contact_source == "CSV file":
         st.markdown(
             "CSV needs a `phone` column. Phone values may include `+`, `00`, spaces, or common separators. "
+            "Keep phone numbers as text and use the full number, not scientific notation (for example, `2.33E+11`). "
             "Add `whatsapp_opted_in` and/or `sms_opted_in` "
             "as `true` only when that contact has consented to that channel. Optional "
             "`name` / `first_name` and other columns are saved as contact details."
