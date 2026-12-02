@@ -83,7 +83,7 @@ Do not expose Redis to the public internet. The compose stack is a single-host b
 
 ## Contacts and messages
 
-- Import CSV with a `phone` column, and optionally `whatsapp_opted_in` and `sms_opted_in` columns. Consent values default to false. Optional `name`/`first_name` and any other columns are saved as contact details.
+- Import CSV, Excel (`.xlsx`/`.xls`), or Word (`.docx`) files. CSV and Excel need a `phone` column; Excel imports use the first worksheet. Word documents need a contact table whose first row contains column headers, including `phone`. Optionally include `whatsapp_opted_in` and `sms_opted_in` columns. Consent values default to false. Optional `name`/`first_name` and any other columns are saved as contact details. Keep phone numbers as text in spreadsheets to prevent Excel from rounding or converting them to scientific notation.
 - Device contacts are available only in browser/device combinations that implement the browser contact picker. CSV import works everywhere. Contacts picked from a device start with both consent flags unchecked.
 - Select one recipient at a time in the Message tab. WhatsApp and SMS links open the corresponding phone app with a prepared draft; sending and delivery tracking happen outside this app.
 

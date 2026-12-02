@@ -1,5 +1,8 @@
 streamlit>=1.57,<2
 pandas>=2.0
+openpyxl>=3.1
+xlrd>=2.0
+python-docx>=1.1
 requests>=2.31
 fastapi>=0.115,<1
 starlette>=0.46,<1

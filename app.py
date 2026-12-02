@@ -4,11 +4,16 @@ import os
 import re
 from typing import Any
 from urllib.parse import quote
+from zipfile import BadZipFile
 
 import pandas as pd
 import requests
 import streamlit as st
+from docx import Document
+from docx.opc.exceptions import PackageNotFoundError
+from openpyxl.utils.exceptions import InvalidFileException
 from streamlit.errors import StreamlitSecretNotFoundError
+from xlrd.biffh import XLRDError
 
 from phone_utils import normalize_phone_number
 
@@ -91,6 +96,32 @@ def parse_contact_upload(frame: pd.DataFrame) -> tuple[list[dict[str, Any]], pd.
             }
         )
     return valid, pd.DataFrame(excluded), None
+
+
+def read_contact_file(uploaded_file: Any) -> pd.DataFrame:
+    file_name = uploaded_file.name.lower()
+    if file_name.endswith(".csv"):
+        return pd.read_csv(uploaded_file, dtype=str, keep_default_na=False)
+    if file_name.endswith(".docx"):
+        document = Document(uploaded_file)
+        for table in document.tables:
+            if not table.rows:
+                continue
+            headers = [cell.text.strip() for cell in table.rows[0].cells]
+            if not any(header.lower() == "phone" for header in headers):
+                continue
+            rows = [
+                [cell.text.strip() for cell in row.cells]
+                for row in table.rows[1:]
+            ]
+            return pd.DataFrame(rows, columns=headers)
+        raise ValueError("Word document must contain a table with a `phone` column header.")
+    return pd.read_excel(
+        uploaded_file,
+        dtype=str,
+        keep_default_na=False,
+        sheet_name=0,
+    )
 
 
 def backend_request(
@@ -345,15 +376,18 @@ with audience_tab:
     st.subheader("Manage audience")
     contact_source = st.segmented_control(
         "Import contacts from",
-        ["CSV file", "Device contacts"],
-        default="CSV file",
+        ["File upload", "Device contacts"],
+        default="File upload",
         key="contact_source",
     )
 
-    if contact_source == "CSV file":
+    if contact_source == "File upload":
         st.markdown(
-            "CSV needs a `phone` column. Phone values may include `+`, `00`, spaces, or common separators. "
-            "Keep phone numbers as text and use the full number, not scientific notation (for example, `2.33E+11`). "
+            "Upload a CSV, Excel (`.xlsx`, `.xls`), or Word (`.docx`) file. "
+            "CSV and Excel need a `phone` column; Excel uses the first worksheet. "
+            "Word documents need a contact table with column headers in the first row, including `phone`. "
+            "Phone values may include `+`, `00`, spaces, "
+            "or common separators. Keep phone numbers as text in spreadsheets to avoid rounding or scientific notation. "
             "Add `whatsapp_opted_in` and/or `sms_opted_in` "
             "as `true` only when that contact has consented to that channel. Optional "
             "`name` / `first_name` and other columns are saved as contact details."
@@ -374,12 +408,25 @@ with audience_tab:
             mime="text/csv",
             icon=":material/download:",
         )
-        uploaded_file = st.file_uploader("Upload contacts CSV", type=["csv"])
+        uploaded_file = st.file_uploader(
+            "Upload contacts file",
+            type=["csv", "xlsx", "xls", "docx"],
+        )
         if uploaded_file is not None:
             try:
-                frame = pd.read_csv(uploaded_file, dtype=str, keep_default_na=False)
-            except (UnicodeDecodeError, pd.errors.ParserError) as exc:
-                st.error(f"Could not read this CSV: {exc}")
+                frame = read_contact_file(uploaded_file)
+            except (
+                BadZipFile,
+                InvalidFileException,
+                ImportError,
+                OSError,
+                PackageNotFoundError,
+                UnicodeDecodeError,
+                ValueError,
+                XLRDError,
+                pd.errors.ParserError,
+            ) as exc:
+                st.error(f"Could not read this contacts file: {exc}")
             else:
                 valid, excluded, error = parse_contact_upload(frame)
                 if error:

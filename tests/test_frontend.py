@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
 import pandas as pd
 import pytest
+from docx import Document
 from streamlit.testing.v1 import AppTest
 
 from phone_utils import normalize_phone_number
@@ -159,6 +161,89 @@ def test_csv_contacts_are_saved_via_backend() -> None:
             "opted_in": True,
             "sms_opted_in": True,
             "custom_fields": {"order_id": "A-104"},
+        }
+    ]
+
+
+def test_xlsx_contacts_are_saved_without_rounding_phone_numbers() -> None:
+    import_payloads = []
+    excel_file = BytesIO()
+    pd.DataFrame(
+        {
+            "phone": [233200445593],
+            "whatsapp_opted_in": ["true"],
+            "first_name": ["Ama"],
+        }
+    ).to_excel(excel_file, index=False)
+
+    def backend_mock(method, url, **kwargs):
+        if url.endswith("/auth/me"):
+            return MockResponse({"email": "admin@example.com"})
+        if url.endswith("/contacts") and method == "GET":
+            return MockResponse([])
+        if url.endswith("/contacts/import") and method == "POST":
+            import_payloads.extend(kwargs["json"]["contacts"])
+            return MockResponse({"imported": len(import_payloads), "updated": 0, "contacts": []})
+        raise AssertionError(f"Unexpected API request: {method} {url}")
+
+    app = AppTest.from_file(APP_FILE, default_timeout=20)
+    app.session_state["backend_token"] = "test-token"
+    with patch("requests.request", side_effect=backend_mock):
+        app.run()
+        app.file_uploader[0].upload("contacts.xlsx", excel_file.getvalue()).run()
+        assert not app.exception
+        app.button[0].click().run()
+
+    assert not app.exception
+    assert import_payloads == [
+        {
+            "phone": "+233200445593",
+            "name": "Ama",
+            "opted_in": True,
+            "sms_opted_in": False,
+            "custom_fields": {},
+        }
+    ]
+
+
+def test_docx_contact_table_is_imported() -> None:
+    import_payloads = []
+    document = Document()
+    document.add_table(rows=1, cols=1).cell(0, 0).text = "Unrelated table"
+    table = document.add_table(rows=2, cols=3)
+    for cell, value in zip(table.rows[0].cells, ("phone", "first_name", "whatsapp_opted_in")):
+        cell.text = value
+    for cell, value in zip(table.rows[1].cells, ("+233200445593", "Ama", "true")):
+        cell.text = value
+    word_file = BytesIO()
+    document.save(word_file)
+
+    def backend_mock(method, url, **kwargs):
+        if url.endswith("/auth/me"):
+            return MockResponse({"email": "admin@example.com"})
+        if url.endswith("/contacts") and method == "GET":
+            return MockResponse([])
+        if url.endswith("/contacts/import") and method == "POST":
+            import_payloads.extend(kwargs["json"]["contacts"])
+            return MockResponse({"imported": len(import_payloads), "updated": 0, "contacts": []})
+        raise AssertionError(f"Unexpected API request: {method} {url}")
+
+    app = AppTest.from_file(APP_FILE, default_timeout=20)
+    app.session_state["backend_token"] = "test-token"
+    with patch("requests.request", side_effect=backend_mock):
+        app.run()
+        app.file_uploader[0].upload("contacts.docx", word_file.getvalue()).run()
+        assert not app.exception
+        app.button[0].click().run()
+
+    assert not app.exception
+    assert import_payloads == [
+        {
+            "phone": "+233200445593",
+            "name": "Ama",
+            "opted_in": True,
+            "sms_opted_in": False,
+            "custom_fields": {},
         }
     ]
 
