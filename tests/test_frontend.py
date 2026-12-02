@@ -3,8 +3,11 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import patch
 
+import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
+
+from phone_utils import normalize_phone_number
 
 APP_FILE = Path(__file__).resolve().parents[1] / "app.py"
 
@@ -158,6 +161,12 @@ def test_csv_contacts_are_saved_via_backend() -> None:
             "custom_fields": {"order_id": "A-104"},
         }
     ]
+
+
+def test_csv_phone_formats_are_normalized_before_save() -> None:
+    assert normalize_phone_number("2.38E+11") == "+238000000000"
+    assert normalize_phone_number("0044 207 946 0123") == "+442079460123"
+    assert normalize_phone_number("+14155550123") == "+14155550123"
 
 
 @pytest.mark.parametrize(

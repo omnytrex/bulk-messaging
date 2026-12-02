@@ -3,6 +3,8 @@ from __future__ import annotations
 import os
 import re
 from typing import Any
+
+from phone_utils import normalize_phone_number
 from urllib.parse import quote
 
 import pandas as pd
@@ -13,6 +15,7 @@ from streamlit.errors import StreamlitSecretNotFoundError
 
 PHONE_PATTERN = re.compile(r"^\+[1-9]\d{7,14}$")
 REQUEST_TIMEOUT = (5, 30)
+
 
 
 def get_setting(name: str, default: str = "") -> str:
@@ -54,12 +57,13 @@ def parse_contact_upload(frame: pd.DataFrame) -> tuple[list[dict[str, Any]], pd.
     excluded: list[dict[str, str]] = []
     seen: set[str] = set()
     for _, row in frame.iterrows():
-        phone = str(row[phone_column]).strip()
+        raw_phone = str(row[phone_column]).strip()
+        phone = normalize_phone_number(raw_phone)
         if not phone:
             excluded.append({"phone": "", "reason": "Missing phone number"})
             continue
         if not PHONE_PATTERN.fullmatch(phone):
-            excluded.append({"phone": phone, "reason": "Phone must use E.164 format"})
+            excluded.append({"phone": raw_phone, "reason": "Phone must use E.164 format"})
             continue
         if phone in seen:
             excluded.append({"phone": phone, "reason": "Duplicate phone number"})
@@ -350,7 +354,8 @@ with audience_tab:
 
     if contact_source == "CSV file":
         st.markdown(
-            "CSV needs a `phone` column. Add `whatsapp_opted_in` and/or `sms_opted_in` "
+            "CSV needs a `phone` column. Phone values may include `+`, `00`, spaces, or common separators. "
+            "Add `whatsapp_opted_in` and/or `sms_opted_in` "
             "as `true` only when that contact has consented to that channel. Optional "
             "`name` / `first_name` and other columns are saved as contact details."
         )
