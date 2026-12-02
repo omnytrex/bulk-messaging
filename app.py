@@ -7,6 +7,7 @@ from urllib.parse import quote
 from zipfile import BadZipFile
 
 import pandas as pd
+import phonenumbers
 import requests
 import streamlit as st
 from docx import Document
@@ -40,6 +41,7 @@ def normalize_consent(value: Any) -> bool:
 def parse_contact_upload(frame: pd.DataFrame) -> tuple[list[dict[str, Any]], pd.DataFrame, str | None]:
     columns = {str(column).strip().lower(): column for column in frame.columns}
     phone_column = columns.get("phone")
+    country_code_column = columns.get("country_code")
     whatsapp_consent_column = columns.get("whatsapp_opted_in") or columns.get("opted_in")
     sms_consent_column = columns.get("sms_opted_in")
     if phone_column is None:
@@ -54,14 +56,26 @@ def parse_contact_upload(frame: pd.DataFrame) -> tuple[list[dict[str, Any]], pd.
     custom_columns = [
         column
         for column in frame.columns
-        if column not in {phone_column, name_column, *consent_columns}
+        if column not in {phone_column, country_code_column, name_column, *consent_columns}
     ]
     valid: list[dict[str, Any]] = []
     excluded: list[dict[str, str]] = []
     seen: set[str] = set()
     for _, row in frame.iterrows():
         raw_phone = str(row[phone_column]).strip()
-        phone = normalize_phone_number(raw_phone)
+        region = str(row[country_code_column]).strip().upper() if country_code_column else ""
+        international = raw_phone.lstrip().startswith("+") or raw_phone.lstrip().startswith("00")
+        if region and not international and (
+            len(region) != 2 or not region.isalpha() or not phonenumbers.country_code_for_region(region)
+        ):
+            excluded.append(
+                {
+                    "phone": raw_phone,
+                    "reason": "country_code must be a valid ISO 2-letter country code (for example, GH)",
+                }
+            )
+            continue
+        phone = normalize_phone_number(raw_phone, region=region or None)
         if not phone:
             excluded.append({"phone": "", "reason": "Missing phone number"})
             continue
@@ -384,8 +398,10 @@ with audience_tab:
     if contact_source == "File upload":
         st.markdown(
             "Upload a CSV, Excel (`.xlsx`, `.xls`), or Word (`.docx`) file. "
-            "CSV and Excel need a `phone` column; Excel uses the first worksheet. "
+            "Files need a `phone` column; Excel uses the first worksheet. "
             "Word documents need a contact table with column headers in the first row, including `phone`. "
+            "For numbers without a country prefix, add a `country_code` column using ISO 2-letter codes "
+            "(for example, `GH` or `GB`). Numbers already starting with `+` or `00` are used as international numbers. "
             "Phone values may include `+`, `00`, spaces, "
             "or common separators. Keep phone numbers as text in spreadsheets to avoid rounding or scientific notation. "
             "Add `whatsapp_opted_in` and/or `sms_opted_in` "

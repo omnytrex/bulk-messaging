@@ -253,8 +253,44 @@ def test_csv_phone_formats_are_normalized_before_save() -> None:
     assert normalize_phone_number("+233200445593") == "+233200445593"
     assert normalize_phone_number("+233 20 044 5593") == "+233200445593"
     assert normalize_phone_number("+233 (20) 044-5593") == "+233200445593"
+    assert normalize_phone_number("0200445593", region="GH") == "+233200445593"
+    assert normalize_phone_number("02079460000", region="GB") == "+442079460000"
     assert normalize_phone_number("0044 207 946 0123") == "+442079460123"
     assert normalize_phone_number("+14155550123") == "+14155550123"
+
+
+def test_csv_local_numbers_use_country_code_column() -> None:
+    import_payloads = []
+
+    def backend_mock(method, url, **kwargs):
+        if url.endswith("/auth/me"):
+            return MockResponse({"email": "admin@example.com"})
+        if url.endswith("/contacts") and method == "GET":
+            return MockResponse([])
+        if url.endswith("/contacts/import") and method == "POST":
+            import_payloads.extend(kwargs["json"]["contacts"])
+            return MockResponse({"imported": len(import_payloads), "updated": 0, "contacts": []})
+        raise AssertionError(f"Unexpected API request: {method} {url}")
+
+    app = AppTest.from_file(APP_FILE, default_timeout=20)
+    app.session_state["backend_token"] = "test-token"
+    with patch("requests.request", side_effect=backend_mock):
+        app.run()
+        app.file_uploader[0].upload(
+            "contacts.csv",
+            b"phone,country_code,name\n"
+            b"0200445593,GH,Ama\n"
+            b"+442079460123,GH,Sam\n",
+        ).run()
+        assert not app.exception
+        app.button[0].click().run()
+
+    assert not app.exception
+    assert [contact["phone"] for contact in import_payloads] == [
+        "+233200445593",
+        "+442079460123",
+    ]
+    assert all("country_code" not in contact["custom_fields"] for contact in import_payloads)
 
 
 @pytest.mark.parametrize(
