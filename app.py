@@ -38,6 +38,18 @@ def normalize_consent(value: Any) -> bool:
     return str(value).strip().lower() in {"true", "1", "yes", "y", "opted-in"}
 
 
+def advance_message_recipient(
+    state_key: str,
+    recipient_ids: list[int],
+    current_id: int,
+    step: int,
+) -> None:
+    current_index = recipient_ids.index(current_id)
+    st.session_state[state_key] = recipient_ids[
+        (current_index + step) % len(recipient_ids)
+    ]
+
+
 def parse_contact_upload(frame: pd.DataFrame) -> tuple[list[dict[str, Any]], pd.DataFrame, str | None]:
     columns = {str(column).strip().lower(): column for column in frame.columns}
     phone_column = columns.get("phone")
@@ -685,7 +697,8 @@ with chat_tab:
     st.subheader("Chat")
     st.info(
         "This app prepares one message at a time and opens WhatsApp or your phone's SMS app. "
-        "Review it there and tap **Send** yourself. The app does not send messages in the "
+        "You can reuse the same message for multiple selected recipients, one recipient at a time. "
+        "Review each draft there and tap **Send** yourself. The app does not send messages in the "
         "background or track delivery.",
         title="You confirm every message on your phone",
     )
@@ -725,20 +738,27 @@ with chat_tab:
             if stored_contact_by_id[contact_id][consent_field]
         ]
         if eligible_ids:
+            recipient_key = f"phone_message_recipient_{channel}"
+            if st.session_state.get(recipient_key) not in eligible_ids:
+                st.session_state[recipient_key] = eligible_ids[0]
             selected_contact_id = st.selectbox(
-                "Choose a recipient",
+                "Recipient",
                 eligible_ids,
                 format_func=lambda contact_id: (
                     f"{stored_contact_by_id[contact_id]['name'] or 'Contact'} "
                     f"({stored_contact_by_id[contact_id]['phone']})"
                 ),
-                key=f"phone_message_recipient_{channel}",
+                key=recipient_key,
+            )
+            st.caption(
+                f"Recipient {eligible_ids.index(selected_contact_id) + 1} of {len(eligible_ids)} "
+                "selected contacts. The same message is prepared for each recipient individually."
             )
             message = st.text_area(
                 "Message",
                 key="phone_message_text",
                 max_chars=4096,
-                help="The message is passed to the selected phone app for you to review.",
+                help="Use the same message for the selected recipients. Each phone-app draft opens individually.",
             )
             if message.strip():
                 recipient_phone = stored_contact_by_id[selected_contact_id]["phone"]
@@ -758,6 +778,13 @@ with chat_tab:
                 )
             else:
                 st.caption("Enter a message to open it in your selected phone app.")
+            if len(eligible_ids) > 1:
+                st.button(
+                    "Next recipient",
+                    icon=":material/arrow_forward:",
+                    on_click=advance_message_recipient,
+                    args=(recipient_key, eligible_ids, selected_contact_id, 1),
+                )
 
 with st.sidebar.container(height="stretch", vertical_alignment="bottom"):
     st.success(f"Signed in as {profile_response.json()['email']}")

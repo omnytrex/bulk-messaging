@@ -348,6 +348,59 @@ def test_phone_message_link_is_prepared_without_sending(
     ]
 
 
+def test_same_message_can_be_prepared_for_multiple_recipients() -> None:
+    contacts = [
+        {
+            "id": index,
+            "phone": phone,
+            "name": name,
+            "opted_in": True,
+            "sms_opted_in": True,
+            "custom_fields": {},
+            "updated_at": "2026-01-01T00:00:00Z",
+        }
+        for index, (phone, name) in enumerate(
+            [("+14155550123", "Alex"), ("+442079460123", "Sam")],
+            start=1,
+        )
+    ]
+
+    def backend_mock(method, url, **kwargs):
+        if url.endswith("/auth/me"):
+            return MockResponse({"email": "admin@example.com"})
+        if url.endswith("/contacts"):
+            return MockResponse(contacts)
+        raise AssertionError(f"Unexpected API request: {method} {url}")
+
+    app = AppTest.from_file(APP_FILE, default_timeout=20)
+    app.session_state["backend_token"] = "test-token"
+    with patch("requests.request", side_effect=backend_mock):
+        app.run()
+        app.session_state["saved_contacts_editor"] = {
+            "edited_rows": {
+                0: {"selected": True},
+                1: {"selected": True},
+            },
+            "added_rows": [],
+            "deleted_rows": [],
+        }
+        app.session_state["phone_message_text"] = "Hello everyone!"
+        app.run()
+        assert not app.exception
+        assert app.link_button[0].url == (
+            "https://wa.me/14155550123?text=Hello%20everyone%21"
+        )
+        assert any("Recipient 1 of 2" in caption.value for caption in app.caption)
+        next_button = next(button for button in app.button if button.label == "Next recipient")
+        next_button.click().run()
+
+    assert not app.exception
+    assert app.link_button[0].url == (
+        "https://wa.me/442079460123?text=Hello%20everyone%21"
+    )
+    assert any("Recipient 2 of 2" in caption.value for caption in app.caption)
+
+
 def test_sms_link_is_not_available_without_sms_consent() -> None:
     contact = {
         "id": 1,

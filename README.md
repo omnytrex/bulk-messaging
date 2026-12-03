@@ -7,7 +7,7 @@ Streamlit phone-messaging app backed by a FastAPI service and SQLite. Anyone can
 - Supports public sign-up with expiring email-verification links and protects account/contact APIs with expiring bearer tokens.
 - Stores user accounts, contacts, and separate WhatsApp/SMS consent flags in SQLite.
 - Validates phone numbers and scopes each user's contacts to their account.
-- Opens a prepared message for one saved, consented recipient at a time; the user must review and send it in their phone app.
+- Opens a prepared message for saved, consented recipients one at a time; the user must review and send each draft in their phone app.
 - Applies database schema changes through Alembic migrations.
 - Rate-limits registration and verification-email requests in Redis.
 
@@ -18,7 +18,7 @@ The phone-assisted UI does not use Meta Cloud API credentials and cannot send me
 1. Open the app on a phone or browser that supports the device contacts picker. Browser contact access generally requires HTTPS and browser/device support; CSV import is the fallback.
 2. Save contacts and record WhatsApp consent and SMS consent separately. Contact selection alone is not consent.
 3. Select consented contacts, choose WhatsApp or SMS, and prepare a message.
-4. Open the recipient in the matching phone app, review the draft, and press **Send** there. Repeat for each recipient.
+4. Open each recipient's draft in the matching phone app, review it, press **Send** there, then choose **Next recipient** in the app. The same message text is reused.
 
 The app cannot read phone call/SMS logs, send silently, confirm whether the phone app sent the message, or track delivery. Browser behavior varies by device; SMS links may not work on desktop.
 
